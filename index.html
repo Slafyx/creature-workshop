@@ -1,0 +1,745 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="creature-workshop" content="2">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Workshop">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0d1015">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<title>Creature Workshop</title>
+<!-- A notebook for creature, move, ability and passive ideas, with pools and a teambuilder.
+     Everything is in this one file and starts empty. Data stays on the device (IndexedDB);
+     sw.js keeps the page working offline once it has been opened. -->
+<style>
+:root {
+  --bg: #0d1015; --bar: #121418; --panel: #171a1f; --panel-2: #1c1f25; --btn: #212329;
+  --line: #2c3037; --line-2: #3a3e46; --cream: #f2e6d1; --text: #d8d3ca; --muted: #8f8b85;
+  --gold: #d0a069; --gold-ink: #1a130b; --teal: #65c0b2; --copper: #d48669; --red: #d9544f;
+  --top: env(safe-area-inset-top); --bottom: env(safe-area-inset-bottom);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body { font: 15px/1.4 -apple-system, "SF Pro Text", system-ui, sans-serif; min-height: 100vh; overscroll-behavior-y: none; }
+button, input, select, textarea { font: inherit; color: inherit; }
+input, select, textarea { font-size: 16px; } /* stops iOS zooming in on focus */
+header { position: sticky; top: 0; z-index: 5; background: rgba(18,20,24,.94); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line); padding: calc(var(--top) + 8px) 12px 8px; display: flex; align-items: center; gap: 8px; min-height: 52px; }
+header h1 { flex: 1; margin: 0; font-size: 18px; font-weight: 700; color: var(--cream); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.icon { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--btn); display: grid; place-items: center; font-size: 20px; line-height: 1; padding: 0; flex: 0 0 auto; }
+.icon.gold { background: var(--gold); color: var(--gold-ink); border-color: var(--gold); font-weight: 700; }
+main { padding: 12px 12px calc(var(--bottom) + 84px); max-width: 720px; margin: 0 auto; }
+nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; background: rgba(18,20,24,.96); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border-top: 1px solid var(--line); padding: 4px 2px calc(var(--bottom) + 4px); }
+nav button { flex: 1; min-width: 0; border: 0; background: none; padding: 6px 0; color: var(--muted); font-size: 10px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+nav button b { font-size: 19px; font-weight: 400; line-height: 1.1; }
+nav button.on { color: var(--gold); }
+.tools { display: flex; gap: 8px; margin-bottom: 10px; }
+input[type=text], input[type=number], input[type=search], select, textarea { width: 100%; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 10px; padding: 9px 10px; outline: none; }
+input:focus, select:focus, textarea:focus { border-color: var(--gold); }
+textarea { min-height: 84px; resize: vertical; }
+select { -webkit-appearance: none; appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 16px) 55%, calc(100% - 11px) 55%; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 26px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 11px 12px; margin-bottom: 8px; display: block; width: 100%; text-align: left; }
+button.card:active { background: var(--panel-2); }
+.card.has-pic { display: flex; gap: 11px; align-items: center; }
+.card .grow { flex: 1; min-width: 0; }
+.thumb { width: 52px; height: 52px; border-radius: 10px; background: var(--panel-2) center/cover no-repeat; border: 1px solid var(--line-2); flex: 0 0 auto; display: grid; place-items: center; color: var(--muted); font-size: 20px; }
+.row { display: flex; align-items: baseline; gap: 8px; }
+.name { font-weight: 650; color: var(--cream); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.desc { color: var(--muted); font-size: 13px; margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
+.chip { font-size: 11.5px; padding: 1px 7px; border-radius: 99px; background: var(--btn); border: 1px solid var(--line-2); color: var(--text); white-space: nowrap; }
+.chip.t { color: #fff; border-color: transparent; text-shadow: 0 1px 1px rgba(0,0,0,.35); }
+.chip.arch { color: var(--teal); border-color: rgba(101,192,178,.45); }
+.chip.del { color: var(--red); border-color: rgba(217,84,79,.45); }
+.st { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.st.Draft { color: var(--teal); } .st.Final { color: var(--gold); }
+.empty { text-align: center; color: var(--muted); padding: 40px 16px; }
+.empty b { display: block; color: var(--cream); font-size: 17px; margin-bottom: 6px; }
+label.f { display: block; margin: 0 0 12px; }
+label.f > span, .lbl { display: block; font-size: 12px; color: var(--muted); margin: 0 0 4px 2px; text-transform: uppercase; letter-spacing: .05em; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 8px; }
+.seg { display: flex; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 10px; padding: 3px; gap: 3px; margin-bottom: 12px; }
+.seg button { flex: 1; min-width: 0; border: 0; background: none; border-radius: 7px; padding: 6px 2px; color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.seg button.on { background: var(--btn); color: var(--cream); box-shadow: 0 0 0 1px var(--line-2); }
+.seg.small button { font-size: 13px; }
+.section { margin: 18px 0 8px; display: flex; align-items: center; justify-content: space-between; }
+.section h2 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--gold); }
+.link { border: 0; background: none; color: var(--gold); padding: 4px 2px; font-size: 14px; }
+.btn { border: 1px solid var(--line-2); background: var(--btn); border-radius: 10px; padding: 9px 14px; }
+.btn.gold { background: var(--gold); color: var(--gold-ink); border-color: var(--gold); font-weight: 650; }
+.btn.danger { color: var(--red); border-color: rgba(217,84,79,.5); }
+.btn.teal { color: var(--teal); border-color: rgba(101,192,178,.5); }
+.btn.wide { width: 100%; margin-top: 8px; display: block; text-align: center; }
+.btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.btns .btn { margin-top: 0; }
+.pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.pill { border: 1px solid var(--line-2); background: var(--panel-2); border-radius: 10px; padding: 6px 10px; font-size: 14px; }
+.pill.add { color: var(--gold); border-style: dashed; }
+.stats .s { display: grid; grid-template-columns: 44px 58px 1fr; align-items: center; gap: 8px; margin-bottom: 6px; }
+.stats .s span { font-size: 13px; color: var(--muted); }
+.stats .s span.up { color: var(--copper); } .stats .s span.down { color: var(--teal); }
+.stats input { padding: 6px 8px; text-align: center; }
+.bar { height: 8px; border-radius: 99px; background: var(--panel-2); overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 99px; }
+.bst { text-align: right; font-size: 13px; color: var(--muted); }
+.pic { display: flex; gap: 12px; align-items: center; margin-bottom: 14px; }
+.pic .big { width: 120px; height: 120px; border-radius: 16px; background: var(--panel-2) center/contain no-repeat; border: 1px solid var(--line-2); display: grid; place-items: center; color: var(--muted); font-size: 13px; text-align: center; flex: 0 0 auto; }
+.pic .acts { display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.pic .acts .btn { text-align: center; }
+.hero { display: flex; gap: 12px; align-items: center; margin-bottom: 6px; }
+.hero .thumb { width: 64px; height: 64px; }
+.num { width: 26px; height: 26px; border-radius: 99px; background: var(--btn); display: grid; place-items: center; font-size: 13px; color: var(--muted); flex: 0 0 auto; }
+.moves4 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.moves4 button { text-align: left; min-height: 52px; margin: 0; }
+.ph { color: var(--muted); }
+.hint { font-size: 13px; color: var(--muted); margin: 4px 2px 10px; }
+.used { font-size: 13px; color: var(--muted); }
+.banner { background: rgba(101,192,178,.08); border: 1px solid rgba(101,192,178,.35); border-radius: 12px; padding: 10px 12px; margin-bottom: 14px; font-size: 14px; }
+.banner.del { background: rgba(217,84,79,.08); border-color: rgba(217,84,79,.4); }
+.overlay { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; justify-content: center; }
+.sheet { background: var(--bar); width: 100%; max-width: 720px; height: calc(100% - var(--top) - 28px); border-radius: 18px 18px 0 0; border: 1px solid var(--line); border-bottom: 0;
+  display: flex; flex-direction: column; animation: up .18s ease-out; }
+@keyframes up { from { transform: translateY(30px); opacity: .5; } }
+.sheet .top { display: flex; align-items: center; gap: 8px; padding: 12px; border-bottom: 1px solid var(--line); }
+.sheet .top h3 { flex: 1; margin: 0; font-size: 16px; color: var(--cream); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet .body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 12px 12px calc(var(--bottom) + 16px); }
+.opt { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: none; padding: 11px 4px; }
+.opt .tick { width: 22px; height: 22px; border-radius: 99px; border: 1px solid var(--line-2); flex: 0 0 auto; display: grid; place-items: center; font-size: 13px; }
+.opt.sel .tick { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); }
+.opt .l { flex: 1; min-width: 0; }
+.opt .l small { display: block; color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grp { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--gold); margin: 14px 4px 2px; }
+.toast { position: fixed; left: 50%; bottom: calc(var(--bottom) + 84px); transform: translateX(-50%); z-index: 30; background: var(--cream); color: var(--gold-ink);
+  padding: 8px 8px 8px 14px; border-radius: 99px; font-size: 14px; font-weight: 600; box-shadow: 0 6px 20px rgba(0,0,0,.4); display: flex; gap: 10px; align-items: center; white-space: nowrap; }
+.toast button { border: 0; background: var(--gold-ink); color: var(--cream); border-radius: 99px; padding: 3px 10px; font-size: 13px; }
+.toast:not(:has(button)) { padding-right: 14px; }
+pre.out { white-space: pre-wrap; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 10px; padding: 10px; font: 13px/1.45 ui-monospace, Menlo, monospace; user-select: text; -webkit-user-select: text; }
+.danger-zone { margin-top: 26px; padding-top: 14px; border-top: 1px solid var(--line); }
+.scrap-acts { display: flex; gap: 8px; margin-top: 9px; }
+.scrap-acts .btn { flex: 1; padding: 7px 8px; font-size: 14px; }
+</style>
+</head>
+<body>
+<header id="hdr"></header>
+<main id="main"></main>
+<nav id="nav"></nav>
+<script>
+"use strict";
+// ---------- Vocabulary (only suggestions and standard terms, no content) ----------
+const COMMON_TYPES = ["Normal","Fire","Water","Electric","Grass","Ice","Fighting","Poison","Ground","Flying","Psychic","Bug","Rock","Ghost","Dragon","Dark","Steel","Fairy"];
+const TYPE_COLOR = { Normal:"#9a9a78", Fire:"#e2652f", Water:"#4f86e0", Electric:"#d9b21c", Grass:"#5fa648", Ice:"#5cbcc4", Fighting:"#b8352d", Poison:"#93439a",
+  Ground:"#c59a4c", Flying:"#8c7fe0", Psychic:"#e4507c", Bug:"#93a51e", Rock:"#a8913a", Ghost:"#6a5694", Dragon:"#6438e8", Dark:"#6c5848", Steel:"#9a9ab8", Fairy:"#d07fa8" };
+const typeColor = t => TYPE_COLOR[t] || `hsl(${[...t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)} 45% 42%)`;
+const STATS = [["hp","HP"],["atk","Atk"],["def","Def"],["spa","SpA"],["spd","SpD"],["spe","Spe"]];
+const NATURES = [["Hardy"],["Lonely","atk","def"],["Brave","atk","spe"],["Adamant","atk","spa"],["Naughty","atk","spd"],
+  ["Bold","def","atk"],["Docile"],["Relaxed","def","spe"],["Impish","def","spa"],["Lax","def","spd"],
+  ["Timid","spe","atk"],["Hasty","spe","def"],["Serious"],["Jolly","spe","spa"],["Naive","spe","spd"],
+  ["Modest","spa","atk"],["Mild","spa","def"],["Quiet","spa","spe"],["Bashful"],["Rash","spa","spd"],
+  ["Calm","spd","atk"],["Gentle","spd","def"],["Sassy","spd","spe"],["Careful","spd","spa"],["Quirky"]];
+const TARGETS = ["One foe","Both foes","All others","One ally","User","User or ally","User's side","Foe's side","Whole field","Any one"];
+const STATUSES = ["Idea","Draft","Final"];
+
+const KINDS = {
+  creature: { key: "creatures", one: "Creature", many: "Creatures", icon: "❖" },
+  move:     { key: "moves",     one: "Move",     many: "Moves",     icon: "⚔︎" },
+  ability:  { key: "abilities", one: "Ability",  many: "Abilities", icon: "✦" },
+  passive:  { key: "passives",  one: "Passive",  many: "Passives",  icon: "☾" },
+  team:     { key: "teams",     one: "Team",     many: "Teams",     icon: "⛉" }
+};
+const SCRAPPABLE = ["creature", "move", "ability", "passive"];
+const POOLS = [["moves", "move", "Movepool"], ["abilities", "ability", "Ability pool"], ["passives", "passive", "Passive pool"]];
+const TABS = [["creature", "Creatures", "❖"], ["move", "Moves", "⚔︎"], ["ability", "Abilities", "✦"], ["passive", "Passives", "☾"],
+  ["pool", "Pools", "⌘"], ["team", "Teams", "⛉"], ["scrap", "Scrapped", "⌫"]];
+
+// ---------- Storage: one record in IndexedDB (room for pictures), localStorage as a fallback ----------
+const blank = () => ({ v: 2, creatures: [], moves: [], abilities: [], passives: [], teams: [] });
+let db = blank();
+const IDB = { name: "creature-workshop", store: "kv", key: "db" };
+function idb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(IDB.name, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(IDB.store);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+let conn = null;
+async function load() {
+  try {
+    conn = await idb();
+    const data = await new Promise((res, rej) => { const r = conn.transaction(IDB.store).objectStore(IDB.store).get(IDB.key); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    if (data) return Object.assign(blank(), data);
+  } catch (e) { conn = null; console.warn("IndexedDB unavailable", e); }
+  try { const raw = localStorage.getItem("creature-workshop"); if (raw) return Object.assign(blank(), JSON.parse(raw)); } catch {}
+  return blank();
+}
+let saveTimer = 0;
+function save(now) {
+  clearTimeout(saveTimer);
+  const write = () => {
+    if (conn) {
+      const tx = conn.transaction(IDB.store, "readwrite");
+      tx.objectStore(IDB.store).put(JSON.parse(JSON.stringify(db)), IDB.key);
+      tx.onerror = () => toast("Couldn't save");
+    } else {
+      try { localStorage.setItem("creature-workshop", JSON.stringify(db)); } catch { toast("Couldn't save: storage full"); }
+    }
+  };
+  if (now) write(); else saveTimer = setTimeout(write, 250);
+}
+addEventListener("pagehide", () => save(true));
+document.addEventListener("visibilitychange", () => { if (document.hidden) save(true); });
+if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const all = kind => db[KINDS[kind].key];
+const live = kind => all(kind).filter(x => !x.scrapped);
+const find = (kind, id) => all(kind).find(x => x.id === id);
+const nameOf = (kind, id) => { const x = find(kind, id); return !x ? "(gone)" : (x.name || "Untitled") + (x.scrapped ? " (scrapped)" : ""); };
+function make(kind, extra = {}) {
+  const base = { id: uid(), name: "", status: "Idea", desc: "", notes: "", created: Date.now(), updated: Date.now() };
+  const per = {
+    move: { type: "", cat: "Physical", power: "", pp: "", priority: 0, target: "One foe" },
+    ability: {}, passive: {},
+    creature: { types: ["", ""], stats: { hp: "", atk: "", def: "", spa: "", spd: "", spe: "" }, image: "", moves: [], abilities: [], passives: [] },
+    team: { sets: [] }
+  }[kind];
+  const item = Object.assign(base, structuredClone(per), extra);
+  if (kind === "team") { delete item.status; delete item.desc; }
+  all(kind).unshift(item);
+  save();
+  return item;
+}
+function touch(item) { item.updated = Date.now(); save(); }
+
+// ---------- Helpers ----------
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const $ = (sel, root = document) => root.querySelector(sel);
+function toast(msg, action) {
+  document.querySelector(".toast")?.remove();
+  const t = document.createElement("div"); t.className = "toast"; t.textContent = msg;
+  if (action) { const b = document.createElement("button"); b.textContent = action.label; b.onclick = () => { t.remove(); action.run(); }; t.append(b); }
+  document.body.append(t);
+  setTimeout(() => t.remove(), action ? 4000 : 1800);
+}
+const typeChip = t => t ? `<span class="chip t" style="background:${typeColor(t)}">${esc(t)}</span>` : "";
+const bst = c => STATS.reduce((n, [k]) => n + (Number(c.stats?.[k]) || 0), 0);
+const natureMod = (nature, key) => { const n = NATURES.find(x => x[0] === nature); return !n || !n[1] ? 0 : n[1] === key ? 1 : n[2] === key ? -1 : 0; };
+const thumb = c => `<span class="thumb" ${c?.image ? `style="background-image:url('${c.image}')"` : ""}>${c?.image ? "" : "❖"}</span>`;
+const knownTypes = () => [...new Set([...COMMON_TYPES, ...db.creatures.flatMap(c => c.types), ...db.moves.map(m => m.type)].filter(Boolean))];
+const moveLine = m => [m.type, m.cat, m.cat !== "Status" && m.power !== "" ? m.power + " BP" : "", m.pp !== "" && m.pp != null ? m.pp + " PP" : ""].filter(Boolean).join(" · ");
+const ago = t => { const d = (Date.now() - t) / 864e5; return d < 1 ? "today" : d < 2 ? "yesterday" : `${Math.floor(d)} days ago`; };
+
+// Shrink a picked photo so hundreds of creatures still fit comfortably.
+function shrinkImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const max = 640, s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.round(img.naturalWidth * s), h = Math.round(img.naturalHeight * s);
+      const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+      cv.getContext("2d").drawImage(img, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      const png = /png|gif|webp/.test(file.type) ? cv.toDataURL("image/png") : "";
+      const jpg = cv.toDataURL("image/jpeg", 0.85);
+      resolve(png && png.length < 900000 ? png : jpg); // keep transparency when it doesn't cost too much
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("That file isn't a picture this phone can read.")); };
+    img.src = url;
+  });
+}
+
+// ---------- UI state ----------
+const ui = { tab: "creature", query: "", scrapKind: "creature", scrapHow: "all", stack: [] };
+try { Object.assign(ui, JSON.parse(sessionStorage.getItem("cw-ui") || "{}"), { stack: [], query: "" }); } catch {}
+const current = () => ui.stack[ui.stack.length - 1];
+function go(entry) { ui.stack.push(entry); render(); scrollTo(0, 0); }
+function back() { ui.stack.pop(); render(); }
+function rerender() { const y = scrollY; render(); scrollTo(0, y); }
+function setTab(t) { ui.tab = t; ui.stack = []; ui.query = ""; render(); scrollTo(0, 0); }
+
+// ---------- Render ----------
+function render() {
+  try { sessionStorage.setItem("cw-ui", JSON.stringify({ tab: ui.tab, scrapKind: ui.scrapKind, scrapHow: ui.scrapHow })); } catch {}
+  $("#nav").innerHTML = TABS.map(([k, l, i]) => `<button data-tab="${k}" class="${ui.tab === k ? "on" : ""}"><b>${i}</b>${l}</button>`).join("");
+  const t = current();
+  if (!t) return ui.tab === "scrap" ? renderScrap() : ui.tab === "pool" ? renderPoolList() : renderList();
+  if (t.view === "edit") return t.kind === "team" ? renderTeam(t.id) : renderEditor(t.kind, t.id);
+  if (t.view === "pools") return renderPools(t.id);
+  if (t.view === "set") return renderSet(t.team, t.slot);
+  if (t.view === "settings") return renderSettings();
+}
+function header(title, { backBtn = false, right = "" } = {}) {
+  $("#hdr").innerHTML = `${backBtn ? `<button class="icon" data-act="back" aria-label="Back">‹</button>` : ""}<h1>${esc(title)}</h1>${right}`;
+}
+const gear = `<button class="icon" data-act="settings" aria-label="Backup">⚙︎</button>`;
+
+function renderList() {
+  const kind = ui.tab, d = KINDS[kind];
+  header(d.many, { right: gear + `<button class="icon gold" data-act="new" aria-label="New ${d.one}">+</button>` });
+  $("#main").innerHTML = `<div class="tools"><input type="search" id="q" placeholder="Search ${d.many.toLowerCase()}" value="${esc(ui.query)}" autocomplete="off"></div><div id="items"></div>`;
+  renderItems();
+}
+function matches(x, q) { return !q || [x.name, x.desc, x.notes, x.type, ...(x.types || [])].join(" ").toLowerCase().includes(q); }
+function renderItems() {
+  const kind = ui.tab, d = KINDS[kind], q = ui.query.trim().toLowerCase();
+  const items = live(kind).filter(x => matches(x, q)).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  let h = "";
+  if (!items.length) h = live(kind).length ? `<div class="empty">Nothing matches.</div>`
+    : `<div class="empty"><b>No ${d.many.toLowerCase()} yet</b>${kind === "team" ? "Make some creatures first, then build a team from them." : `Tap + to write down your first ${d.one.toLowerCase()}.`}<br><br><button class="btn gold" data-act="new">New ${d.one.toLowerCase()}</button></div>`;
+  h += items.map(x => `<button class="card ${kind === "creature" ? "has-pic" : ""}" data-open="${kind}:${x.id}">${kind === "creature" ? thumb(x) : ""}<span class="grow">${cardBody(kind, x)}</span></button>`).join("");
+  $("#items").innerHTML = h;
+}
+function cardBody(kind, x) {
+  const st = x.status ? `<span class="st ${x.status}">${esc(x.status)}</span>` : "";
+  const name = `<div class="row"><span class="name">${esc(x.name || "Untitled")}</span>${st}</div>`;
+  const desc = x.desc ? `<div class="desc">${esc(x.desc)}</div>` : "";
+  if (kind === "move") {
+    const bits = [typeChip(x.type), `<span class="chip">${esc(x.cat)}</span>`,
+      x.cat !== "Status" && x.power !== "" ? `<span class="chip">${esc(x.power)} BP</span>` : "",
+      x.pp !== "" && x.pp != null ? `<span class="chip">${esc(x.pp)} PP</span>` : "",
+      Number(x.priority) ? `<span class="chip">Prio ${x.priority > 0 ? "+" : ""}${esc(x.priority)}</span>` : ""];
+    return name + `<div class="chips">${bits.join("")}</div>` + desc;
+  }
+  if (kind === "creature") {
+    const n = bst(x);
+    return name + `<div class="chips">${x.types.map(typeChip).join("")}${n ? `<span class="chip">BST ${n}</span>` : ""}</div>` + desc;
+  }
+  if (kind === "team") {
+    const names = x.sets.map(s => esc(nameOf("creature", s.creature))).join(" · ");
+    return name + `<div class="chips"><span class="chip">${x.sets.length}/6</span></div>` + (names ? `<div class="desc">${names}</div>` : "");
+  }
+  return name + desc;
+}
+
+// ---------- Editors ----------
+function seg(field, options, value, cls = "") {
+  return `<div class="seg ${cls}" data-seg="${field}">${options.map(([v, l]) => `<button type="button" data-v="${esc(v)}" class="${v === value ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`;
+}
+const text = (field, label, value, ph = "", list = "") => `<label class="f"><span>${label}</span><input type="text" data-f="${field}" value="${esc(value)}" placeholder="${esc(ph)}" autocomplete="off" autocapitalize="words" ${list ? `list="${list}"` : ""}></label>`;
+const num = (field, label, value, ph = "") => `<label class="f"><span>${label}</span><input type="number" inputmode="numeric" data-f="${field}" value="${esc(value)}" placeholder="${esc(ph)}"></label>`;
+const area = (field, label, value, ph = "") => `<label class="f"><span>${label}</span><textarea data-f="${field}" placeholder="${esc(ph)}">${esc(value)}</textarea></label>`;
+const typeList = () => `<datalist id="types">${knownTypes().map(t => `<option value="${esc(t)}">`).join("")}</datalist>`;
+
+function scrapBanner(kind, x) {
+  if (!x.scrapped) return "";
+  const del = x.scrapped.how === "deleted";
+  return `<div class="banner ${del ? "del" : ""}">${del ? "Deleted" : "Archived"} ${ago(x.scrapped.at)}. It is in Scrapped and doesn't show up anywhere else.
+    <div class="scrap-acts"><button class="btn gold" data-act="restore">Restore</button><button class="btn danger" data-act="purge">Delete forever</button></div></div>`;
+}
+function scrapButtons(kind) {
+  return `<div class="danger-zone"><div class="btns"><button class="btn teal" data-act="archive">Archive</button><button class="btn danger" data-act="delete">Delete</button></div>
+    <p class="hint">Both move it to Scrapped, where you can restore it. Archive is for “not now”, Delete for “no”.</p></div>`;
+}
+
+function renderEditor(kind, id) {
+  const x = find(kind, id);
+  if (!x) return back();
+  const d = KINDS[kind];
+  header(x.name || `New ${d.one.toLowerCase()}`, { backBtn: true, right: `<button class="icon" data-act="dup" aria-label="Duplicate">⧉</button>` });
+  let h = scrapBanner(kind, x);
+  if (kind === "creature") {
+    h += `<div class="pic"><div class="big" ${x.image ? `style="background-image:url('${x.image}')"` : ""}>${x.image ? "" : "No picture"}</div>
+      <div class="acts"><label class="btn">${x.image ? "Change picture" : "Add picture"}<input type="file" accept="image/*" id="pic" hidden></label>
+      ${x.image ? `<button class="btn danger" data-act="unpic">Remove picture</button>` : ""}</div></div>`;
+  }
+  h += text("name", "Name", x.name, `${d.one} name`);
+  if (kind === "move") {
+    h += `<div class="grid2">${text("type", "Type", x.type, "Type", "types")}
+      <label class="f"><span>Target</span><select data-f="target">${TARGETS.map(t => `<option ${t === x.target ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label></div>`;
+    h += `<span class="lbl">Category</span>` + seg("cat", [["Physical", "Physical"], ["Special", "Special"], ["Status", "Status"]], x.cat);
+    h += `<div class="grid3">${num("power", "BP", x.power, "—")}${num("pp", "PP", x.pp, "—")}${num("priority", "Priority", x.priority, "0")}</div>`;
+    h += area("desc", "Secondary effects", x.desc, "What else it does: stat changes, status, recoil, field effects…");
+  } else if (kind === "ability") {
+    h += area("desc", "What it does", x.desc, "The ability's effect.");
+  } else if (kind === "passive") {
+    h += area("desc", "What it does", x.desc, "The passive's effect.");
+  } else if (kind === "creature") {
+    h += `<div class="grid2">${[0, 1].map(i => `<label class="f"><span>${i ? "Type 2" : "Type 1"}</span><input type="text" data-type="${i}" value="${esc(x.types[i])}" placeholder="${i ? "None" : "Type"}" list="types" autocomplete="off" autocapitalize="words"></label>`).join("")}</div>`;
+    h += `<div class="section"><h2>Base stats</h2><span class="bst" id="bst">BST ${bst(x)}</span></div><div class="stats">${statRows(x)}</div>`;
+    h += `<div class="section"><h2>Pools</h2><button class="link" data-act="pools">Edit pools ›</button></div>
+      <button class="card" data-act="pools"><div class="used">${POOLS.map(([key, , label]) => `${label}: ${x[key].filter(i => !find(POOLS.find(p => p[0] === key)[1], i)?.scrapped).length}`).join(" · ")}</div></button>`;
+    h += `<div style="height:8px"></div>` + area("desc", "Concept", x.desc, "Look, theme, role.");
+  }
+  h += area("notes", "Notes", x.notes, "Balance thoughts, open questions…");
+  h += `<span class="lbl">Status</span>` + seg("status", STATUSES.map(s => [s, s]), x.status);
+  if (kind !== "creature") {
+    const users = live("creature").filter(c => c[d.key].includes(x.id));
+    if (users.length) h += `<div class="section"><h2>In the pools of</h2></div><div class="pills">${users.map(c => `<button class="pill" data-open="creature:${c.id}">${esc(c.name || "Untitled")}</button>`).join("")}</div>`;
+  }
+  if (!x.scrapped) h += scrapButtons(kind);
+  h += typeList();
+  $("#main").innerHTML = h;
+  if (!x.name) setTimeout(() => $('[data-f="name"]')?.focus(), 50);
+}
+
+function statRows(c, nature) {
+  return STATS.map(([k, l]) => {
+    const v = Number(c.stats[k]) || 0, m = natureMod(nature, k);
+    return `<div class="s"><span class="${m > 0 ? "up" : m < 0 ? "down" : ""}">${l}${m > 0 ? " +" : m < 0 ? " −" : ""}</span>
+      ${nature === undefined ? `<input type="number" inputmode="numeric" data-stat="${k}" value="${esc(c.stats[k])}" placeholder="—">` : `<span style="color:var(--cream);text-align:right">${v || "—"}</span>`}
+      <div class="bar"><i style="${barStyle(v)}"></i></div></div>`;
+  }).join("");
+}
+const barStyle = v => `width:${Math.min(100, v / 1.8)}%;background:${v >= 120 ? "#5fc48f" : v >= 90 ? "#a7c44f" : v >= 60 ? "#d8b04a" : "#d9844f"}`;
+
+// ---------- Pools ----------
+function renderPoolList() {
+  header("Pools", { right: gear });
+  const cs = live("creature").sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+  let h = `<p class="hint">Pick a creature to give it a movepool, ability pool and passive pool from what you've written down.</p>`;
+  if (!cs.length) h += `<div class="empty"><b>No creatures yet</b>Make a creature first, then come back to fill its pools.<br><br><button class="btn gold" data-tab="creature">Go to Creatures</button></div>`;
+  h += cs.map(c => `<button class="card has-pic" data-pools="${c.id}">${thumb(c)}<span class="grow"><div class="row"><span class="name">${esc(c.name || "Untitled")}</span></div>
+    <div class="chips">${POOLS.map(([key, kind, label]) => `<span class="chip">${c[key].filter(i => find(kind, i) && !find(kind, i).scrapped).length} ${label === "Movepool" ? "moves" : KINDS[kind].many.toLowerCase()}</span>`).join("")}</div></span></button>`).join("");
+  $("#main").innerHTML = h;
+}
+function renderPools(id) {
+  const c = find("creature", id);
+  if (!c) return back();
+  header(`${c.name || "Untitled"}: pools`, { backBtn: true });
+  let h = `<div class="hero">${thumb(c)}<div class="grow"><div class="name">${esc(c.name || "Untitled")}</div><div class="chips">${c.types.map(typeChip).join("")}${bst(c) ? `<span class="chip">BST ${bst(c)}</span>` : ""}</div></div></div>`;
+  for (const [key, kind, label] of POOLS) {
+    const ids = c[key].filter(i => find(kind, i) && !find(kind, i).scrapped);
+    h += `<div class="section"><h2>${label} (${ids.length})</h2><button class="link" data-pick="${key}" data-kind="${kind}">Edit</button></div>`;
+    h += `<div class="pills">${ids.map(i => { const x = find(kind, i); return `<button class="pill" data-open="${kind}:${i}">${esc(x.name || "Untitled")}${kind === "move" && x.type ? ` <span class="used">· ${esc(x.type)}</span>` : ""}</button>`; }).join("")}
+      <button class="pill add" data-pick="${key}" data-kind="${kind}">+ Add</button></div>`;
+  }
+  h += `<button class="btn wide" data-open="creature:${c.id}" style="margin-top:22px">Open ${esc(c.name || "creature")}</button>`;
+  $("#main").innerHTML = h;
+}
+
+// ---------- Scrapped ----------
+function renderScrap() {
+  header("Scrapped", { right: gear });
+  const counts = Object.fromEntries(SCRAPPABLE.map(k => [k, all(k).filter(x => x.scrapped).length]));
+  let h = seg("scrapKind", SCRAPPABLE.map(k => [k, `${KINDS[k].many}${counts[k] ? ` ${counts[k]}` : ""}`]), ui.scrapKind, "small");
+  h += seg("scrapHow", [["all", "All"], ["archived", "Archived"], ["deleted", "Deleted"]], ui.scrapHow, "small");
+  const kind = ui.scrapKind, d = KINDS[kind];
+  const items = all(kind).filter(x => x.scrapped && (ui.scrapHow === "all" || x.scrapped.how === ui.scrapHow)).sort((a, b) => b.scrapped.at - a.scrapped.at);
+  if (!items.length) h += `<div class="empty"><b>Nothing here</b>${d.many} you archive or delete end up here, and you can restore them any time.</div>`;
+  h += items.map(x => `<div class="card"><button class="link" style="display:block;width:100%;text-align:left;color:inherit;padding:0" data-open="${kind}:${x.id}">
+      <div class="${kind === "creature" ? "has-pic card" : ""}" style="${kind === "creature" ? "border:0;padding:0;margin:0;background:none" : ""}">${kind === "creature" ? thumb(x) : ""}<span class="grow">${cardBody(kind, x)}
+      <div class="chips"><span class="chip ${x.scrapped.how === "deleted" ? "del" : "arch"}">${x.scrapped.how === "deleted" ? "Deleted" : "Archived"} ${ago(x.scrapped.at)}</span></div></span></div></button>
+      <div class="scrap-acts"><button class="btn gold" data-restore="${kind}:${x.id}">Restore</button><button class="btn danger" data-purge="${kind}:${x.id}">Delete forever</button></div></div>`).join("");
+  $("#main").innerHTML = h;
+}
+function scrap(kind, id, how) {
+  const x = find(kind, id); x.scrapped = { how, at: Date.now() }; save(true);
+  toast(`${how === "deleted" ? "Deleted" : "Archived"}: moved to Scrapped`, { label: "Undo", run: () => { delete x.scrapped; save(true); render(); } });
+}
+function restore(kind, id) { const x = find(kind, id); delete x.scrapped; touch(x); toast(`${x.name || "Untitled"} restored`); }
+function purge(kind, id) {
+  const x = find(kind, id);
+  if (!confirm(`Delete “${x.name || "Untitled"}” forever? This can't be undone.`)) return false;
+  const key = KINDS[kind].key;
+  db[key] = db[key].filter(y => y.id !== id);
+  if (kind === "creature") db.teams.forEach(t => t.sets = t.sets.filter(s => s.creature !== id));
+  else {
+    db.creatures.forEach(c => c[key] = c[key].filter(i => i !== id));
+    const field = { move: "moves", ability: "ability", passive: "passive" }[kind];
+    db.teams.forEach(t => t.sets.forEach(s => { if (field === "moves") s.moves = s.moves.map(m => m === id ? "" : m); else if (s[field] === id) s[field] = ""; }));
+  }
+  save(true); toast("Deleted forever");
+  return true;
+}
+
+// ---------- Teams ----------
+function renderTeam(id) {
+  const t = find("team", id);
+  if (!t) return back();
+  header(t.name || "New team", { backBtn: true, right: `<button class="icon" data-act="export-team" aria-label="Export as text">⇪</button>` });
+  let h = text("name", "Team name", t.name, "Team name");
+  h += `<div class="section"><h2>Six creatures</h2><span class="used">${t.sets.length}/6</span></div>`;
+  for (let i = 0; i < 6; i++) {
+    const s = t.sets[i];
+    if (!s) { h += `<button class="card" data-slot="${i}" style="display:flex;gap:10px;align-items:center"><span class="num">${i + 1}</span><span style="color:var(--gold)">+ Add creature</span></button>`; break; }
+    const c = find("creature", s.creature), mv = s.moves.filter(Boolean).map(m => nameOf("move", m));
+    h += `<button class="card has-pic" data-slot="${i}">${thumb(c)}<span class="grow"><div class="row"><span class="name">${esc(nameOf("creature", s.creature))}</span><span class="used">${esc(s.nature || "")}</span></div>
+      <div class="chips">${(c?.types || []).map(typeChip).join("")}${s.ability ? `<span class="chip">✦ ${esc(nameOf("ability", s.ability))}</span>` : ""}${s.passive ? `<span class="chip">☾ ${esc(nameOf("passive", s.passive))}</span>` : ""}</div>
+      ${mv.length ? `<div class="desc">${mv.map(esc).join(" · ")}</div>` : ""}</span></button>`;
+  }
+  h += `<div style="height:8px"></div>` + area("notes", "Notes", t.notes, "Game plan, leads, what it fears…");
+  h += `<button class="btn wide" data-act="dup">Duplicate team</button>`;
+  h += `<div class="danger-zone"><button class="btn danger wide" data-act="team-delete">Delete team</button></div>`;
+  $("#main").innerHTML = h;
+}
+function renderSet(teamId, slot) {
+  const t = find("team", teamId), s = t?.sets[slot];
+  if (!s) return back();
+  const c = find("creature", s.creature);
+  header(c?.name || `Slot ${slot + 1}`, { backBtn: true });
+  let h = `<button class="card has-pic" data-pickset="creature">${thumb(c)}<span class="grow"><div class="lbl">Creature</div><div class="row"><span class="name">${esc(c ? nameOf("creature", c.id) : "Tap to choose")}</span><span class="used">Change ›</span></div>
+    ${c ? `<div class="chips">${c.types.map(typeChip).join("")}</div>` : ""}</span></button>`;
+  if (c) {
+    h += `<div class="grid2" style="margin-top:4px">
+      <button class="card" data-pickset="ability"><div class="lbl">Ability</div><div class="name">${s.ability ? esc(nameOf("ability", s.ability)) : `<span class="ph">Choose</span>`}</div></button>
+      <button class="card" data-pickset="passive"><div class="lbl">Passive</div><div class="name">${s.passive ? esc(nameOf("passive", s.passive)) : `<span class="ph">Choose</span>`}</div></button></div>`;
+    h += `<label class="f"><span>Nature</span><select data-nature><option value="">—</option>${NATURES.map(([n, up, dn]) => `<option value="${n}" ${n === s.nature ? "selected" : ""}>${n}${up ? ` (+${STATS.find(x => x[0] === up)[1]} −${STATS.find(x => x[0] === dn)[1]})` : ""}</option>`).join("")}</select></label>`;
+    h += `<div class="section"><h2>Moves</h2></div><div class="moves4">${[0, 1, 2, 3].map(i => {
+      const m = s.moves[i] && find("move", s.moves[i]);
+      return `<button class="card" data-pickset="move" data-i="${i}">${m ? `<div class="name">${esc(nameOf("move", m.id))}</div><div class="chips">${typeChip(m.type)}<span class="chip">${esc(m.cat)}${m.cat !== "Status" && m.power !== "" ? " " + esc(m.power) : ""}</span></div>` : `<div class="ph">Move ${i + 1}</div>`}</button>`;
+    }).join("")}</div>`;
+    h += `<div class="section"><h2>Stats</h2><span class="bst">BST ${bst(c)}</span></div><div class="stats">${statRows(c, s.nature || "")}</div>`;
+  }
+  h += `<div class="danger-zone"><button class="btn danger wide" data-act="remove-set">Remove from team</button></div>`;
+  $("#main").innerHTML = h;
+}
+function teamText(t) {
+  return t.sets.map(s => {
+    const lines = [nameOf("creature", s.creature)];
+    if (s.ability) lines.push(`Ability: ${nameOf("ability", s.ability)}`);
+    if (s.passive) lines.push(`Passive: ${nameOf("passive", s.passive)}`);
+    if (s.nature) lines.push(`${s.nature} Nature`);
+    s.moves.filter(Boolean).forEach(m => lines.push(`- ${nameOf("move", m)}`));
+    return lines.join("\n");
+  }).join("\n\n");
+}
+
+// ---------- Picker sheet ----------
+function picker({ title, kind, selected = [], multi = false, preferred = null, onDone }) {
+  const sel = new Set(selected);
+  const wrap = document.createElement("div");
+  wrap.className = "overlay";
+  wrap.innerHTML = `<div class="sheet"><div class="top"><button class="icon" data-x aria-label="Close">✕</button><h3>${esc(title)}</h3>${multi ? `<button class="btn gold" data-done>Done</button>` : `<button class="btn" data-clear>Clear</button>`}</div>
+    <div class="body"><input type="search" placeholder="Search or type a new name" autocomplete="off" autocapitalize="words" style="margin-bottom:6px"><div class="opts"></div></div></div>`;
+  document.body.append(wrap);
+  document.body.style.overflow = "hidden";
+  const input = $("input", wrap), box = $(".opts", wrap);
+  const close = () => { wrap.remove(); document.body.style.overflow = ""; };
+  const draw = () => {
+    const q = input.value.trim().toLowerCase();
+    const items = live(kind).filter(x => !q || [x.name, x.desc, x.type, ...(x.types || [])].join(" ").toLowerCase().includes(q))
+      .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    const row = x => {
+      const sub = kind === "move" ? [moveLine(x), x.desc].filter(Boolean).join(" · ") : kind === "creature" ? x.types.filter(Boolean).join("/") : x.desc;
+      return `<button class="opt ${sel.has(x.id) ? "sel" : ""}" data-id="${x.id}"><span class="tick">${sel.has(x.id) ? "✓" : ""}</span><span class="l">${esc(x.name || "Untitled")}<small>${esc(sub || "")}</small></span></button>`;
+    };
+    let h = "";
+    if (q && !items.some(x => (x.name || "").toLowerCase() === q))
+      h += `<button class="opt" data-new><span class="tick" style="color:var(--gold)">+</span><span class="l" style="color:var(--gold)">New ${KINDS[kind].one.toLowerCase()} “${esc(input.value.trim())}”<small>Saved as an idea; fill in the details later</small></span></button>`;
+    if (preferred) {
+      const pref = items.filter(x => preferred.includes(x.id)), rest = items.filter(x => !preferred.includes(x.id));
+      if (pref.length) h += `<div class="grp">${esc(preferred.label)}</div>` + pref.map(row).join("");
+      if (rest.length) h += `<div class="grp">Everything else</div>` + rest.map(row).join("");
+    } else h += items.map(row).join("");
+    if (!items.length && !q) h += `<div class="empty">No ${KINDS[kind].many.toLowerCase()} yet. Type a name above to add one.</div>`;
+    box.innerHTML = h;
+  };
+  wrap.addEventListener("click", e => {
+    if (e.target === wrap || e.target.closest("[data-x]")) return close();
+    if (e.target.closest("[data-done]")) { close(); return onDone([...sel]); }
+    if (e.target.closest("[data-clear]")) { close(); return onDone([]); }
+    if (e.target.closest("[data-new]")) {
+      const item = make(kind, { name: input.value.trim() });
+      if (!multi) { close(); return onDone([item.id]); }
+      sel.add(item.id); input.value = ""; return draw();
+    }
+    const opt = e.target.closest("[data-id]");
+    if (!opt) return;
+    if (!multi) { close(); return onDone([opt.dataset.id]); }
+    sel.has(opt.dataset.id) ? sel.delete(opt.dataset.id) : sel.add(opt.dataset.id);
+    draw();
+  });
+  input.addEventListener("input", draw);
+  draw();
+}
+
+// ---------- Backup ----------
+function renderSettings() {
+  header("Backup", { backBtn: true });
+  const counts = Object.values(KINDS).map(d => `${db[d.key].filter(x => !x.scrapped).length} ${d.many.toLowerCase()}`).join(" · ");
+  const scrapped = SCRAPPABLE.reduce((n, k) => n + all(k).filter(x => x.scrapped).length, 0);
+  $("#main").innerHTML = `<div class="card"><div class="name">On this device</div><div class="desc">${counts}${scrapped ? ` · ${scrapped} scrapped` : ""}</div></div>
+    <p class="hint">Everything is stored only on this phone, inside this app. Export a backup now and then (to Files, or AirDrop it to your PC), so nothing is lost if the app's data gets cleared. Backups include pictures.</p>
+    <button class="btn gold wide" data-act="export">Export backup</button>
+    <button class="btn wide" data-act="copy-all">Copy everything as text</button>
+    <label class="btn wide">Import backup…<input type="file" accept="application/json,.json" id="import" hidden></label>
+    <p class="hint">Importing merges: entries from the file replace ones with the same id, everything else stays.</p>
+    <div class="danger-zone"><button class="btn danger wide" data-act="wipe">Erase everything on this phone</button></div>`;
+}
+async function shareFile(name, content, mime) {
+  const file = new File([content], name, { type: mime });
+  if (navigator.canShare?.({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === "AbortError") return; }
+  }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.append(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+async function copy(content) {
+  try { await navigator.clipboard.writeText(content); }
+  catch { const w = document.createElement("textarea"); w.value = content; document.body.append(w); w.select(); document.execCommand("copy"); w.remove(); }
+  toast("Copied");
+}
+function allText() {
+  const sec = (title, items, fmt) => items.length ? `== ${title} ==\n\n` + items.map(fmt).join("\n\n") + "\n\n" : "";
+  const head = x => `${x.name || "Untitled"} [${x.status}]`;
+  const tail = (x, l) => { if (x.desc) l.push(x.desc); if (x.notes) l.push("Notes: " + x.notes); return l.filter(Boolean).join("\n"); };
+  const pool = (c, key, kind, label) => { const n = c[key].filter(i => find(kind, i) && !find(kind, i).scrapped).map(i => nameOf(kind, i)); return n.length ? `${label}: ${n.join(", ")}` : ""; };
+  return sec("Creatures", live("creature"), x => tail(x, [head(x), x.types.filter(Boolean).join("/"),
+      STATS.map(([k, l]) => `${l} ${x.stats[k] || "—"}`).join(" / ") + ` (BST ${bst(x)})`, ...POOLS.map(([k, kind, l]) => pool(x, k, kind, l))]))
+    + sec("Moves", live("move"), x => tail(x, [head(x), [moveLine(x), Number(x.priority) ? "priority " + x.priority : "", x.target].filter(Boolean).join(" · ")]))
+    + sec("Abilities", live("ability"), x => tail(x, [head(x)]))
+    + sec("Passives", live("passive"), x => tail(x, [head(x)]))
+    + sec("Teams", db.teams, t => `${t.name || "Untitled"}\n${teamText(t)}${t.notes ? "\nNotes: " + t.notes : ""}`);
+}
+function importData(data) {
+  if (!data || typeof data !== "object" || !Array.isArray(data.creatures) || !Array.isArray(data.moves)) throw new Error("This isn't a Workshop backup.");
+  let n = 0;
+  for (const d of Object.values(KINDS)) for (const item of data[d.key] || []) {
+    if (!item || typeof item.id !== "string") continue;
+    const i = db[d.key].findIndex(x => x.id === item.id);
+    i >= 0 ? db[d.key][i] = item : db[d.key].push(item);
+    n++;
+  }
+  save(true);
+  return n;
+}
+
+// ---------- Events ----------
+document.addEventListener("click", e => {
+  const el = e.target.closest("button, [data-open]");
+  if (!el || el.closest(".overlay") || el.closest(".toast")) return;
+  const t = current(), ds = el.dataset;
+  if (ds.tab) return setTab(ds.tab);
+  if (ds.open) { const [kind, id] = ds.open.split(":"); return go({ view: "edit", kind, id }); }
+  if (ds.pools) return go({ view: "pools", id: ds.pools });
+  if (ds.restore) { const [k, id] = ds.restore.split(":"); restore(k, id); return rerender(); }
+  if (ds.purge) { const [k, id] = ds.purge.split(":"); if (purge(k, id)) rerender(); return; }
+  const segEl = el.closest("[data-seg]");
+  if (segEl) {
+    const field = segEl.dataset.seg;
+    if (field === "scrapKind" || field === "scrapHow") { ui[field] = ds.v; return render(); }
+    if (t?.view === "edit") {
+      const x = find(t.kind, t.id); x[field] = ds.v; touch(x);
+      if (field === "cat") return rerender();
+      segEl.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === el));
+    }
+    return;
+  }
+  if (ds.pick && t?.view === "pools") {
+    const c = find("creature", t.id), key = ds.pick, kind = ds.kind;
+    const hidden = c[key].filter(i => !find(kind, i) || find(kind, i).scrapped); // keep scrapped ones so a restore puts them back
+    return picker({ title: `${c.name || "Creature"}: ${POOLS.find(p => p[0] === key)[2].toLowerCase()}`, kind, selected: c[key], multi: true,
+      onDone: ids => { c[key] = [...ids, ...hidden.filter(i => !ids.includes(i))]; touch(c); rerender(); } });
+  }
+  if (ds.slot !== undefined && t?.view === "edit") {
+    const team = find("team", t.id), i = Number(ds.slot);
+    if (team.sets[i]) return go({ view: "set", team: team.id, slot: i });
+    return picker({ title: "Add a creature", kind: "creature", onDone: ([cid]) => {
+      if (!cid) return;
+      const c = find("creature", cid), ok = (kind, i) => find(kind, i) && !find(kind, i).scrapped;
+      const moves = c.moves.filter(m => ok("move", m)).slice(0, 4);
+      team.sets[i] = { creature: cid, ability: c.abilities.find(a => ok("ability", a)) || "", passive: c.passives.find(p => ok("passive", p)) || "", nature: "", moves: [...moves, "", "", "", ""].slice(0, 4) };
+      touch(team); go({ view: "set", team: team.id, slot: i });
+    } });
+  }
+  if (ds.pickset && t?.view === "set") {
+    const team = find("team", t.team), s = team.sets[t.slot], c = find("creature", s.creature), what = ds.pickset;
+    if (what === "creature") return picker({ title: "Creature", kind: "creature", selected: [s.creature], onDone: ([cid]) => {
+      if (!cid || cid === s.creature) return;
+      const nc = find("creature", cid);
+      Object.assign(s, { creature: cid, ability: nc.abilities[0] || "", passive: nc.passives[0] || "", moves: [...nc.moves.slice(0, 4), "", "", "", ""].slice(0, 4) });
+      touch(team); render();
+    } });
+    const pref = key => Object.assign([...c[key]], { label: `${c.name || "This creature"}'s ${POOLS.find(p => p[0] === key)[2].toLowerCase()}` });
+    if (what === "ability" || what === "passive") {
+      const key = what === "ability" ? "abilities" : "passives";
+      return picker({ title: KINDS[what].one, kind: what, selected: [s[what]], preferred: pref(key), onDone: ([id]) => {
+        s[what] = id || "";
+        if (id && !c[key].includes(id)) c[key].push(id); // whatever it runs joins its pool
+        touch(team); render();
+      } });
+    }
+    if (what === "move") {
+      const i = Number(ds.i);
+      return picker({ title: `Move ${i + 1}`, kind: "move", selected: [s.moves[i]], preferred: pref("moves"), onDone: ([id]) => {
+        if (id && s.moves.includes(id) && s.moves[i] !== id) return toast("Already in this set");
+        s.moves[i] = id || "";
+        if (id && !c.moves.includes(id)) c.moves.push(id);
+        touch(team); render();
+      } });
+    }
+  }
+  const act = ds.act;
+  if (!act) return;
+  if (act === "back") return back();
+  if (act === "settings") return go({ view: "settings" });
+  if (act === "pools") return go({ view: "pools", id: t.id });
+  if (act === "new") { const x = make(ui.tab); return go({ view: "edit", kind: ui.tab, id: x.id }); }
+  if (act === "dup") {
+    const x = find(t.kind, t.id), c = structuredClone(x);
+    Object.assign(c, { id: uid(), name: (x.name || "Untitled") + " copy", created: Date.now(), updated: Date.now() });
+    delete c.scrapped;
+    all(t.kind).unshift(c); save(); ui.stack.pop(); return go({ view: "edit", kind: t.kind, id: c.id });
+  }
+  if (act === "archive" || act === "delete") { scrap(t.kind, t.id, act === "archive" ? "archived" : "deleted"); return back(); }
+  if (act === "restore") { restore(t.kind, t.id); return rerender(); }
+  if (act === "purge") { if (purge(t.kind, t.id)) back(); return; }
+  if (act === "unpic") { const x = find(t.kind, t.id); x.image = ""; touch(x); return rerender(); }
+  if (act === "team-delete") {
+    const x = find("team", t.id);
+    if (!confirm(`Delete team “${x.name || "Untitled"}”?`)) return;
+    db.teams = db.teams.filter(y => y.id !== x.id); save(true); return back();
+  }
+  if (act === "remove-set") { const team = find("team", t.team); team.sets.splice(t.slot, 1); touch(team); return back(); }
+  if (act === "export-team") {
+    const team = find("team", t.id), out = teamText(team) || "(empty team)";
+    const wrap = document.createElement("div"); wrap.className = "overlay";
+    wrap.innerHTML = `<div class="sheet"><div class="top"><button class="icon" data-x>✕</button><h3>${esc(team.name || "Team")}</h3><button class="btn gold" data-cp>Copy</button></div><div class="body"><pre class="out">${esc(out)}</pre></div></div>`;
+    wrap.addEventListener("click", ev => { if (ev.target === wrap || ev.target.closest("[data-x]")) wrap.remove(); if (ev.target.closest("[data-cp]")) copy(out); });
+    return document.body.append(wrap);
+  }
+  if (act === "export") return shareFile(`workshop-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(db), "application/json");
+  if (act === "copy-all") return copy(allText() || "(nothing yet)");
+  if (act === "wipe") {
+    if (!confirm("Erase every creature, move, ability, passive and team on this phone, scrapped ones included?")) return;
+    if (!confirm("Really? Export a backup first if you might want it.")) return;
+    db = blank(); save(true); ui.stack = []; render(); toast("Erased");
+  }
+});
+
+document.addEventListener("input", e => {
+  const el = e.target, t = current();
+  if (el.id === "q") { ui.query = el.value; return renderItems(); }
+  if (t?.view !== "edit") return;
+  const x = find(t.kind, t.id);
+  if (el.dataset.f) {
+    x[el.dataset.f] = el.type === "number" ? (el.value === "" ? "" : Number(el.value)) : el.value;
+    if (el.dataset.f === "name") $("#hdr h1").textContent = el.value || `New ${KINDS[t.kind].one.toLowerCase()}`;
+  }
+  if (el.dataset.type !== undefined) x.types[Number(el.dataset.type)] = el.value.trim();
+  if (el.dataset.stat) {
+    x.stats[el.dataset.stat] = el.value === "" ? "" : Number(el.value);
+    $("#bst").textContent = "BST " + bst(x);
+    el.parentElement.querySelector(".bar i").style.cssText = barStyle(Number(el.value) || 0);
+  }
+  touch(x);
+});
+document.addEventListener("change", e => {
+  const el = e.target, t = current();
+  if (el.id === "import") {
+    const file = el.files[0]; if (!file) return;
+    file.text().then(s => { const n = importData(JSON.parse(s)); toast(`Imported ${n} entries`); render(); }).catch(err => alert("Import failed: " + err.message));
+    return;
+  }
+  if (el.id === "pic" && t?.view === "edit") {
+    const file = el.files[0]; if (!file) return;
+    shrinkImage(file).then(url => { const x = find(t.kind, t.id); x.image = url; touch(x); save(true); rerender(); }).catch(err => alert(err.message));
+    return;
+  }
+  if (t?.view === "set" && el.hasAttribute("data-nature")) { const team = find("team", t.team); team.sets[t.slot].nature = el.value; touch(team); render(); }
+});
+
+load().then(data => { db = data; render(); });
+if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>

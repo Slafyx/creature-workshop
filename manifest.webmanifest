@@ -1,0 +1,11 @@
+{
+  "name": "Creature Workshop",
+  "short_name": "Workshop",
+  "description": "Write down creatures, moves, abilities and passives, give creatures pools, and build teams.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0d1015",
+  "theme_color": "#0d1015",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }]
+}
